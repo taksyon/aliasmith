@@ -1,5 +1,6 @@
-/// main.rs
-/// aliasmith - an alias suggestor
+//! main.rs
+//! aliasmith - an alias suggestor
+//! other possible names... aliasuggest
 use clap::Parser;
 
 /// Suggests shell aliases from your command history
