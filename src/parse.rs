@@ -11,6 +11,7 @@ use crate::parse;
 /// 1990-01-01 00:00:00 UTC: predates any shell that writes timestamped history.
 /// Generated with: `date -u -d 1990-01-01 +%s`
 const MIN_TIMESTAMP: u64 = 631_152_000;
+const ONE_DAY: u64 = 86_400; // seconds in a day
 
 /// weight recent commands from timestamp more heavily maybe? (graph? idk)
 #[derive(PartialEq, Debug)]
@@ -75,7 +76,7 @@ pub fn parse_u64(bytes: &[u8]) -> Option<u64> {
 
 
 // could be multiline
-pub fn parse_command(bytes: &[u8]) -> Option<String> {
+pub fn parse_command(bytes: &[u8]) -> String {
     todo!();
 }
 
@@ -84,19 +85,11 @@ fn unmetafy() -> () {
     todo!();
 }
 
-
-fn valid_timestamp(ts_64: u64, cur_time: SystemTime) -> Option<u64> {
-    let ts_time: SystemTime =
-        UNIX_EPOCH.checked_add(Duration::from_secs(ts_64))?;
-
-
-    if ts_64 < MIN_TIMESTAMP {
-        return None;
-    } else if ts_time > cur_time.checked_add(Duration::from_hours(24))? {
-        todo!(); // recency weighting
-    } else {
-        return None;
-    }
+/// returns the timestamp if it is between 1/1/1990 and now+1d
+fn valid_timestamp(ts: u64, now: u64) -> Option<u64> {
+    (MIN_TIMESTAMP..=now.saturating_add(ONE_DAY))
+        .contains(&ts)
+        .then_some(ts)
 }
 
 
@@ -106,6 +99,7 @@ fn parse_zsh(line: &[u8]) -> Option<Entry> {
     let (ts, rest) = split_once(rest, b':')?;
     let (dur, cmd) = split_once(rest, b';')?;
 
+    // TODO:
     // zsh handles interactive comments if the user ran
     // `setopt interactive comments`, handle that
 
@@ -119,21 +113,23 @@ fn parse_zsh(line: &[u8]) -> Option<Entry> {
 /// bash extended via HISTTIME
 fn parse_bash(line: &[u8], next: Option<&[u8]>) -> Option<Entry> {
     let rest = line.strip_prefix(b"#")?;
-    if let Some(ts) = parse_u64(rest) { // then it is a timestamp
-    } else { // it is multiline command
-        // bash allows interactive comments
-        // so if it starts with hash and isnt a number,
-        // it is a comment
-    }
+    let ts = parse_u64(rest)?;
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()?
+        .as_secs();
 
-
-    todo!();
+    Some(Entry {
+        command:   parse_command(next?),
+        duration:  None,
+        timestamp: valid_timestamp(ts, now),
+    })
 }
 
 
 /// tcsh extended
 fn parse_tcsh(line: &[u8], next: Option<&[u8]>) -> Option<Entry> {
-    let line = line.strip_prefix(b"#+")?;
+    let line = line.iter().collect()[..b'+'];
     parse_bash(line, next)
 }
 
